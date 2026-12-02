@@ -6,6 +6,8 @@
   <title>Appointment Booking System</title>
   <link rel="stylesheet" href="/css/styles.css" />
   <script src="/js/config.js"></script>
+  <!-- Supabase JS SDK — used only for Google OAuth trigger -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     .role-select { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
     .role-btn {
@@ -17,11 +19,53 @@
       text-align: center;
       transition: all 0.15s;
     }
-    .role-btn:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .role-btn:hover  { border-color: var(--primary); background: var(--primary-soft); }
     .role-btn.selected { border-color: var(--primary); background: var(--primary-soft); }
-    .role-btn .icon { font-size: 1.6rem; margin-bottom: 4px; }
+    .role-btn .icon  { font-size: 1.6rem; margin-bottom: 4px; }
     .role-btn .label { font-weight: 700; font-size: 0.92rem; color: var(--text); }
-    .role-btn .desc { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+    .role-btn .desc  { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+
+    /* ---- divider ---- */
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 16px 0;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+    .divider::before,
+    .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* ---- Google button ---- */
+    .btn-google {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 11px 16px;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+    }
+    .btn-google:hover {
+      background: var(--surface-2);
+      border-color: #4285f4;
+      box-shadow: 0 1px 4px rgba(66,133,244,0.18);
+    }
+    .btn-google:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-google svg { flex-shrink: 0; }
   </style>
 </head>
 <body>
@@ -37,7 +81,22 @@
         <button id="tabSignup" type="button">Create account</button>
       </div>
 
-      <!-- Sign in -->
+      <!-- ── Google OAuth button (shown on both tabs) ── -->
+      <button class="btn-google" id="googleBtn" type="button">
+        <!-- Official Google G logo SVG -->
+        <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+          <path fill="none" d="M0 0h48v48H0z"/>
+        </svg>
+        Continue with Google
+      </button>
+
+      <div class="divider">or</div>
+
+      <!-- ── Email / password sign-in ── -->
       <form id="signinForm" class="form-grid" novalidate>
         <div class="field">
           <label for="siEmail">Email</label>
@@ -50,7 +109,7 @@
         <button class="btn" type="submit" id="signinBtn">Sign in</button>
       </form>
 
-      <!-- Sign up -->
+      <!-- ── Create account ── -->
       <form id="signupForm" class="form-grid hidden" novalidate>
         <div class="field">
           <label for="suName">Full name</label>

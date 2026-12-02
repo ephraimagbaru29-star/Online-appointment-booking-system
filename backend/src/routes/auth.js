@@ -99,6 +99,53 @@ router.post('/signout', asyncHandler(async (_req, res) => {
   ok(res, { signedOut: true });
 }));
 
+// POST /api/auth/google — exchange a Supabase OAuth access_token (from the
+// client-side Google OAuth flow) for our app's JWT + profile.
+// The frontend calls this after Supabase redirects back with a session in the
+// URL hash. We verify the token with Supabase Auth, ensure the profile row
+// exists (the trigger may not have fired for OAuth users), and return our
+// standard { access_token, user, profile } envelope so the rest of the app
+// (guards, nav, API calls) works identically to email/password sign-in.
+router.post('/google', asyncHandler(async (req, res) => {
+  ensureSupabase();
+  const token = typeof req.body?.access_token === 'string' ? req.body.access_token.trim() : '';
+  if (!token) throw httpError(400, 'access_token is required.');
+
+  // Verify the token with Supabase Auth.
+  const { data, error } = await supabaseAuth.auth.getUser(token);
+  if (error || !data?.user) {
+    throw httpError(401, 'Invalid or expired Google session.');
+  }
+
+  const user = data.user;
+  const email = user.email || '';
+  const full_name =
+    user.user_metadata?.full_name ||
+    user.user_metadata?.name ||
+    email.split('@')[0];
+
+  // Ensure the profile row exists. The handle_new_user trigger fires on
+  // INSERT into auth.users — but OAuth users are created by Supabase
+  // internally and the trigger may already have run. upsert is idempotent.
+  const { error: upsertErr } = await supabaseAdmin
+    .from('profiles')
+    .upsert(
+      { id: user.id, email, full_name, role: 'customer' },
+      { onConflict: 'id', ignoreDuplicates: true }  // keep existing role
+    );
+  if (upsertErr) {
+    // Non-fatal: profile may already exist with a different role. Load it.
+    console.warn('[auth/google] profile upsert skipped:', upsertErr.message);
+  }
+
+  const profile = await loadProfile(user.id);
+  ok(res, {
+    access_token: token,          // Supabase JWT is already valid for our requireAuth
+    user: { id: user.id, email },
+    profile,
+  });
+}));
+
 // GET /api/auth/me — current user's profile (requires auth).
 router.get('/me', requireAuth, asyncHandler(async (req, res) => {
   ok(res, { user: req.user, profile: req.profile });
