@@ -9,6 +9,6 @@
 //   The anon key is safe to expose here (it is public by design and
 //   protected by RLS). The service-role key NEVER goes in frontend code.
 // ============================================================================
-window.API_BASE          = 'https://online-appointment-booking-system-in5s.onrender.com';
+window.API_BASE          = '';
 window.SUPABASE_URL      = 'https://ebmlvkaoowooqkjikhud.supabase.co';
 window.SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVibWx2a2Fvb3dvb3FramlraHVkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzIxMzUsImV4cCI6MjExMDA0ODEzNX0.L4y1v8He_Af7QlluUjO7Im7g0TTwsY7s_ivuZVUGaaI';
