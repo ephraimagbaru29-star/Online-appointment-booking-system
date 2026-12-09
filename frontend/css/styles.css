@@ -82,6 +82,7 @@ a:hover { text-decoration: underline; }
 .nav a.active { color: var(--primary); }
 .nav .user { color: var(--muted); font-size: 0.85rem; }
 .btn-link { background: none; border: none; color: var(--danger); cursor: pointer; font-size: 0.9rem; padding: 6px 4px; }
+.btn-link.switch-role-btn { color: var(--primary); }
 
 /* ---- Cards ---- */
 .card {
@@ -199,6 +200,7 @@ td .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .badge.confirmed { background: var(--primary-soft); color: var(--primary); }
 .badge.completed { background: var(--success-soft); color: var(--success); }
 .badge.cancelled { background: var(--danger-soft); color: var(--danger); }
+.badge.reschedule_pending { background: #fdf4ff; color: #9333ea; }
 
 /* ---- Filters ---- */
 .filters {

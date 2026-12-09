@@ -7,12 +7,12 @@ import { zonedParts } from '../utils/time.js';
 
 const router = Router();
 
-const VALID_STATUSES = ['pending', 'confirmed', 'completed', 'cancelled'];
+const VALID_STATUSES = ['pending', 'confirmed', 'completed', 'cancelled', 'reschedule_pending'];
 
 // Both customer and provider join the profiles table, so we alias each
 // foreign-key relationship explicitly for Supabase/PostgREST.
 const APPT_COLUMNS =
-  'id, reference_number, customer_id, service_id, provider_id, start_time, end_time, status, customer_note, created_at, updated_at, ' +
+  'id, reference_number, customer_id, service_id, provider_id, start_time, end_time, proposed_start, proposed_end, status, customer_note, created_at, updated_at, ' +
   'services(name), ' +
   'customer:customer_id(full_name, email), ' +
   'provider:provider_id(full_name)';
@@ -175,6 +175,40 @@ router.post('/:id/reschedule', requireAuth, requireStaff, asyncHandler(async (re
       throw httpError(404, 'Appointment not found.');
     }
     throw httpError(500, 'Failed to reschedule appointment.', error.message);
+  }
+  ok(res, { appointment: data });
+}));
+
+// POST /api/appointments/:id/accept-reschedule — customer accepts the proposed
+// new time. The RPC re-checks overlap and moves start/end atomically.
+router.post('/:id/accept-reschedule', requireAuth, asyncHandler(async (req, res) => {
+  const { data, error } = await supabaseAdmin.rpc('accept_reschedule', {
+    p_appointment_id: req.params.id,
+    p_customer_id: req.user.id,
+  });
+  if (error) {
+    if (/slot_taken|overlap/i.test(error.message)) {
+      throw httpError(409, 'That slot is no longer available. Please contact the provider.');
+    }
+    if (/forbidden/i.test(error.message)) throw httpError(403, 'You can only respond to your own appointments.');
+    if (/not_pending_reschedule/i.test(error.message)) throw httpError(400, 'No reschedule is pending for this appointment.');
+    if (/in_the_past/i.test(error.message)) throw httpError(400, 'The proposed time has already passed.');
+    throw httpError(500, 'Failed to accept reschedule.', error.message);
+  }
+  ok(res, { appointment: data });
+}));
+
+// POST /api/appointments/:id/decline-reschedule — customer declines the
+// proposed new time; the appointment is cancelled.
+router.post('/:id/decline-reschedule', requireAuth, asyncHandler(async (req, res) => {
+  const { data, error } = await supabaseAdmin.rpc('decline_reschedule', {
+    p_appointment_id: req.params.id,
+    p_customer_id: req.user.id,
+  });
+  if (error) {
+    if (/forbidden/i.test(error.message)) throw httpError(403, 'You can only respond to your own appointments.');
+    if (/not_pending_reschedule/i.test(error.message)) throw httpError(400, 'No reschedule is pending for this appointment.');
+    throw httpError(500, 'Failed to decline reschedule.', error.message);
   }
   ok(res, { appointment: data });
 }));

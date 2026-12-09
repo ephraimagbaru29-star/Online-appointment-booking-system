@@ -99,6 +99,8 @@ export function renderNav(profile, activePath) {
     .map((l) => `<a href="${l.href}" class="${l.href === activePath ? 'active' : ''}">${l.label}</a>`)
     .join('');
 
+  const switchLabel = isStaff ? '👤 Switch to Customer' : '🩺 Switch to Staff';
+
   const topbar = document.getElementById('topbar');
   if (!topbar) return;
   topbar.innerHTML = `
@@ -110,11 +112,33 @@ export function renderNav(profile, activePath) {
         <nav class="nav">
           ${navHtml}
           <span class="user">${escapeHtml(profile?.full_name || profile?.email || '')} · ${escapeHtml(profile?.role)}</span>
+          <button class="btn-link switch-role-btn" id="switchRoleBtn" title="${switchLabel}">${switchLabel}</button>
           <button class="btn-link" id="signoutBtn">Sign out</button>
         </nav>
       </div>
     </div>`;
   document.getElementById('signoutBtn').addEventListener('click', signOutClick);
+  document.getElementById('switchRoleBtn').addEventListener('click', switchRoleClick);
+}
+
+async function switchRoleClick() {
+  const btn = document.getElementById('switchRoleBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const m = await import('./api.js');
+    const data = await m.api.post('/auth/switch-role', {});
+    if (data?.profile) {
+      m.setSession({ profile: data.profile });
+      // Redirect to the correct dashboard for the new role.
+      const newRole = data.profile.role;
+      window.location.href = newRole === 'staff'
+        ? '/staff/dashboard.html'
+        : '/customer/dashboard.html';
+    }
+  } catch (err) {
+    toast(err.message || 'Could not switch role.', 'error');
+    if (btn) btn.disabled = false;
+  }
 }
 
 async function signOutClick() {

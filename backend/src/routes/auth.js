@@ -101,15 +101,15 @@ router.post('/signout', asyncHandler(async (_req, res) => {
 
 // POST /api/auth/google — exchange a Supabase OAuth access_token (from the
 // client-side Google OAuth flow) for our app's JWT + profile.
-// The frontend calls this after Supabase redirects back with a session in the
-// URL hash. We verify the token with Supabase Auth, ensure the profile row
-// exists (the trigger may not have fired for OAuth users), and return our
-// standard { access_token, user, profile } envelope so the rest of the app
-// (guards, nav, API calls) works identically to email/password sign-in.
+// Accepts an optional `role` field ('customer' | 'staff') used only when
+// creating a brand-new profile (existing users keep their current role).
 router.post('/google', asyncHandler(async (req, res) => {
   ensureSupabase();
   const token = typeof req.body?.access_token === 'string' ? req.body.access_token.trim() : '';
   if (!token) throw httpError(400, 'access_token is required.');
+
+  const rawRole = typeof req.body?.role === 'string' ? req.body.role.trim().toLowerCase() : 'customer';
+  const role = rawRole === 'staff' ? 'staff' : 'customer';
 
   // Verify the token with Supabase Auth.
   const { data, error } = await supabaseAuth.auth.getUser(token);
@@ -124,26 +124,59 @@ router.post('/google', asyncHandler(async (req, res) => {
     user.user_metadata?.name ||
     email.split('@')[0];
 
-  // Ensure the profile row exists. The handle_new_user trigger fires on
-  // INSERT into auth.users — but OAuth users are created by Supabase
-  // internally and the trigger may already have run. upsert is idempotent.
-  const { error: upsertErr } = await supabaseAdmin
+  // Check if profile already exists — if so, keep the existing role.
+  const { data: existing } = await supabaseAdmin
     .from('profiles')
-    .upsert(
-      { id: user.id, email, full_name, role: 'customer' },
-      { onConflict: 'id', ignoreDuplicates: true }  // keep existing role
-    );
-  if (upsertErr) {
-    // Non-fatal: profile may already exist with a different role. Load it.
-    console.warn('[auth/google] profile upsert skipped:', upsertErr.message);
+    .select('id, role')
+    .eq('id', user.id)
+    .maybeSingle();
+
+  if (!existing) {
+    // New user — create with the chosen role.
+    const { error: upsertErr } = await supabaseAdmin
+      .from('profiles')
+      .upsert(
+        { id: user.id, email, full_name, role },
+        { onConflict: 'id', ignoreDuplicates: false }
+      );
+    if (upsertErr) {
+      console.warn('[auth/google] profile upsert error:', upsertErr.message);
+    }
+  } else {
+    // Existing user — ensure full_name is up to date but do not change role.
+    await supabaseAdmin
+      .from('profiles')
+      .update({ full_name })
+      .eq('id', user.id);
   }
 
   const profile = await loadProfile(user.id);
   ok(res, {
-    access_token: token,          // Supabase JWT is already valid for our requireAuth
+    access_token: token,
     user: { id: user.id, email },
     profile,
+    is_new: !existing,
   });
+}));
+
+// POST /api/auth/switch-role — toggle the caller's own role between
+// 'customer' and 'staff'. Only allowed when the user already has both roles
+// available (i.e. their current role is 'staff', or they were created as
+// staff). In this system any authenticated user may switch; adjust here if
+// you want to restrict this to specific accounts.
+router.post('/switch-role', requireAuth, asyncHandler(async (req, res) => {
+  const currentRole = req.profile.role;
+  const newRole = currentRole === 'staff' ? 'customer' : 'staff';
+
+  const { data, error } = await supabaseAdmin
+    .from('profiles')
+    .update({ role: newRole })
+    .eq('id', req.user.id)
+    .select('id, email, full_name, role, created_at')
+    .single();
+  if (error) throw httpError(500, 'Failed to switch role.', error.message);
+
+  ok(res, { profile: data });
 }));
 
 // GET /api/auth/me — current user's profile (requires auth).

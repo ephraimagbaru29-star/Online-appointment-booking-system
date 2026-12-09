@@ -104,6 +104,14 @@ async function run() {
       mk('Complete', 'secondary', () => setStatus(a, 'completed'));
       mk('Cancel', 'danger', () => cancel(a));
       mk('Reschedule', 'ghost', () => openReschedule(a));
+    } else if (a.status === 'reschedule_pending') {
+      // Waiting for customer to accept or decline — show info only.
+      const span = document.createElement('span');
+      span.className = 'muted';
+      span.style.fontSize = '0.8rem';
+      span.textContent = 'Awaiting customer response';
+      cell.appendChild(span);
+      mk('Cancel', 'danger', () => cancel(a));
     } else if (a.status === 'completed') {
       // Completed appointments cannot be cancelled (proposal 12).
     } else if (a.status === 'cancelled') {

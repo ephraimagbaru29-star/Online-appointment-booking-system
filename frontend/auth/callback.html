@@ -6,28 +6,65 @@
   <title>Signing you in…</title>
   <link rel="stylesheet" href="/css/styles.css" />
   <script src="/js/config.js"></script>
-  <!-- Supabase JS SDK — needed to parse the OAuth session from the URL hash -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    .role-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0; }
+    .role-opt {
+      border: 2px solid var(--border);
+      background: var(--surface);
+      border-radius: 10px;
+      padding: 18px 12px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s;
+    }
+    .role-opt:hover  { border-color: var(--primary); background: var(--primary-soft); }
+    .role-opt.selected { border-color: var(--primary); background: var(--primary-soft); }
+    .role-opt .icon  { font-size: 1.8rem; margin-bottom: 6px; }
+    .role-opt .label { font-weight: 700; font-size: 0.95rem; }
+    .role-opt .desc  { font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
+  </style>
 </head>
 <body>
   <main class="auth-wrap">
-    <div class="card auth-card" style="text-align:center">
+    <!-- Spinner shown while checking session -->
+    <div class="card auth-card" id="loadingCard" style="text-align:center">
       <div class="spinner" style="width:32px;height:32px;margin:0 auto 16px"></div>
       <h2 style="margin:0 0 6px">Signing you in…</h2>
       <p class="tag" id="statusMsg">Completing Google sign-in, please wait.</p>
     </div>
+
+    <!-- Role picker shown only for brand-new Google accounts -->
+    <div class="card auth-card hidden" id="roleCard">
+      <h2 style="margin:0 0 6px">Welcome! How will you use this app?</h2>
+      <p class="tag">Choose your account type. You can switch later from any page.</p>
+      <div class="role-pick">
+        <button type="button" class="role-opt selected" id="roleCustomer">
+          <div class="icon">🙋</div>
+          <div class="label">Customer</div>
+          <div class="desc">Book appointments</div>
+        </button>
+        <button type="button" class="role-opt" id="roleStaff">
+          <div class="icon">🩺</div>
+          <div class="label">Staff / Provider</div>
+          <div class="desc">Manage bookings</div>
+        </button>
+      </div>
+      <button class="btn" id="roleConfirm" style="width:100%">Continue</button>
+    </div>
   </main>
 
   <script>
-    // ── Config ────────────────────────────────────────────────────────────
-    // SUPABASE_URL and SUPABASE_ANON_KEY are injected by config.js via
-    // window.SUPABASE_URL / window.SUPABASE_ANON_KEY.
-    // API_BASE is also set by config.js.
-    const SUPABASE_URL     = window.SUPABASE_URL     || '';
+    const SUPABASE_URL      = window.SUPABASE_URL      || '';
     const SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || '';
-    const API_BASE         = window.API_BASE          || '';
+    const API_BASE          = window.API_BASE          || '';
 
-    const statusMsg = document.getElementById('statusMsg');
+    const loadingCard = document.getElementById('loadingCard');
+    const roleCard    = document.getElementById('roleCard');
+    const statusMsg   = document.getElementById('statusMsg');
+
+    let _accessToken = null;
+    let _selectedRole = 'customer';
 
     function fail(msg) {
       statusMsg.style.color = 'var(--danger)';
@@ -35,49 +72,83 @@
       setTimeout(() => { window.location.href = '/'; }, 2500);
     }
 
-    async function handleCallback() {
-      // Supabase puts the session in the URL hash after OAuth redirect,
-      // e.g. #access_token=...&refresh_token=...&type=recovery
-      if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-        return fail('Supabase is not configured.');
-      }
+    // Role picker buttons.
+    document.getElementById('roleCustomer').addEventListener('click', () => selectRole('customer'));
+    document.getElementById('roleStaff').addEventListener('click',    () => selectRole('staff'));
 
-      // Create a temporary Supabase client just to parse the hash session.
+    function selectRole(role) {
+      _selectedRole = role;
+      document.getElementById('roleCustomer').classList.toggle('selected', role === 'customer');
+      document.getElementById('roleStaff').classList.toggle('selected',    role === 'staff');
+    }
+
+    document.getElementById('roleConfirm').addEventListener('click', () => finishSignIn(_selectedRole));
+
+    async function handleCallback() {
+      if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return fail('Supabase is not configured.');
+
       const { createClient } = window.supabase;
       const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
         auth: { persistSession: false, autoRefreshToken: false },
       });
 
-      // getSession() reads the access_token from the URL hash automatically.
       const { data: { session }, error: sessErr } = await sb.auth.getSession();
-      if (sessErr || !session?.access_token) {
-        return fail('Could not read Google session.');
-      }
+      if (sessErr || !session?.access_token) return fail('Could not read Google session.');
 
-      // Exchange the Supabase OAuth token for our app's JWT + profile.
+      _accessToken = session.access_token;
+
+      // Call backend with no role yet — backend returns is_new flag.
       try {
         const resp = await fetch(`${API_BASE}/api/auth/google`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ access_token: session.access_token }),
+          body: JSON.stringify({ access_token: _accessToken }),
         });
         const data = await resp.json();
-        if (!resp.ok || !data.access_token) {
-          return fail(data.error || 'Sign-in failed.');
+        if (!resp.ok) return fail(data.error || 'Sign-in failed.');
+
+        if (data.is_new) {
+          // Brand-new user — show role picker.
+          loadingCard.classList.add('hidden');
+          roleCard.classList.remove('hidden');
+        } else {
+          // Returning user — go straight to dashboard.
+          saveAndRedirect(data);
         }
-
-        // Store session exactly like email/password sign-in does.
-        localStorage.setItem('abs_token',   data.access_token);
-        localStorage.setItem('abs_profile', JSON.stringify(data.profile));
-
-        // Redirect to the right dashboard.
-        const role = data.profile?.role;
-        window.location.href = role === 'staff'
-          ? '/staff/dashboard.html'
-          : '/customer/dashboard.html';
       } catch (e) {
         fail('Network error. Please try again.');
       }
+    }
+
+    async function finishSignIn(role) {
+      document.getElementById('roleConfirm').disabled = true;
+      try {
+        const resp = await fetch(`${API_BASE}/api/auth/google`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ access_token: _accessToken, role }),
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.access_token) {
+          roleCard.classList.add('hidden');
+          loadingCard.classList.remove('hidden');
+          return fail(data.error || 'Sign-in failed.');
+        }
+        saveAndRedirect(data);
+      } catch (e) {
+        roleCard.classList.add('hidden');
+        loadingCard.classList.remove('hidden');
+        fail('Network error. Please try again.');
+      }
+    }
+
+    function saveAndRedirect(data) {
+      localStorage.setItem('abs_token',   data.access_token);
+      localStorage.setItem('abs_profile', JSON.stringify(data.profile));
+      const role = data.profile?.role;
+      window.location.href = role === 'staff'
+        ? '/staff/dashboard.html'
+        : '/customer/dashboard.html';
     }
 
     handleCallback();
