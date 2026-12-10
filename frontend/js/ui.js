@@ -92,14 +92,14 @@ export function renderNav(profile, activePath) {
       ]
     : [
         { href: '/customer/dashboard.html', label: 'My Appointments' },
-        { href: '/customer/book.html', label: 'Book Appointment' },
+        { href: '/customer/book.html', label: 'Book' },
       ];
 
   const navHtml = links
     .map((l) => `<a href="${l.href}" class="${l.href === activePath ? 'active' : ''}">${l.label}</a>`)
     .join('');
 
-  const switchLabel = isStaff ? '👤 Switch to Customer' : '🩺 Switch to Staff';
+  const switchLabel = isStaff ? 'Switch to Customer' : 'Switch to Staff';
 
   const topbar = document.getElementById('topbar');
   if (!topbar) return;
@@ -111,8 +111,8 @@ export function renderNav(profile, activePath) {
         </a>
         <nav class="nav">
           ${navHtml}
-          <span class="user">${escapeHtml(profile?.full_name || profile?.email || '')} · ${escapeHtml(profile?.role)}</span>
-          <button class="btn-link switch-role-btn" id="switchRoleBtn" title="${switchLabel}">${switchLabel}</button>
+          <span class="user">${escapeHtml(profile?.full_name || profile?.email || '')}</span>
+          <button class="btn-link switch-role-btn" id="switchRoleBtn">${switchLabel}</button>
           <button class="btn-link" id="signoutBtn">Sign out</button>
         </nav>
       </div>

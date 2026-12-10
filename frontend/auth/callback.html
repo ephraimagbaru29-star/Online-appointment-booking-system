@@ -10,34 +10,39 @@
   <style>
     .role-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0; }
     .role-opt {
-      border: 2px solid var(--border);
-      background: var(--surface);
+      border: 1px solid var(--border);
+      background: var(--surface-2);
       border-radius: 10px;
-      padding: 18px 12px;
+      padding: 20px 14px;
       cursor: pointer;
       text-align: center;
-      transition: all 0.15s;
+      transition: border-color 150ms ease, background 150ms ease;
+      font-family: var(--font-sans);
     }
-    .role-opt:hover  { border-color: var(--primary); background: var(--primary-soft); }
+    .role-opt:hover  { border-color: var(--primary); }
     .role-opt.selected { border-color: var(--primary); background: var(--primary-soft); }
-    .role-opt .icon  { font-size: 1.8rem; margin-bottom: 6px; }
-    .role-opt .label { font-weight: 700; font-size: 0.95rem; }
-    .role-opt .desc  { font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
+    .role-opt .icon  { font-size: 1.8rem; margin-bottom: 8px; }
+    .role-opt .label { font-weight: 700; font-size: 0.92rem; color: var(--text); }
+    .role-opt .desc  { font-size: 0.75rem; color: var(--muted); margin-top: 3px; }
   </style>
 </head>
 <body>
   <main class="auth-wrap">
-    <!-- Spinner shown while checking session -->
-    <div class="card auth-card" id="loadingCard" style="text-align:center">
-      <div class="spinner" style="width:32px;height:32px;margin:0 auto 16px"></div>
-      <h2 style="margin:0 0 6px">Signing you in…</h2>
-      <p class="tag" id="statusMsg">Completing Google sign-in, please wait.</p>
+
+    <!-- Loading state -->
+    <div class="card" id="loadingCard" style="text-align:center;max-width:380px;width:100%">
+      <div class="spinner" style="width:32px;height:32px;margin:0 auto 20px;border-width:3px"></div>
+      <h2 style="font-size:1.4rem;margin-bottom:6px">Signing you in…</h2>
+      <p style="color:var(--muted);font-size:0.88rem" id="statusMsg">Completing Google sign-in, please wait.</p>
     </div>
 
-    <!-- Role picker shown only for brand-new Google accounts -->
-    <div class="card auth-card hidden" id="roleCard">
-      <h2 style="margin:0 0 6px">Welcome! How will you use this app?</h2>
-      <p class="tag">Choose your account type. You can switch later from any page.</p>
+    <!-- Role picker — new users only -->
+    <div class="card hidden" id="roleCard" style="max-width:420px;width:100%">
+      <span class="gold-rule"></span>
+      <h2 style="font-size:1.4rem;margin-bottom:6px">Welcome! How will you use this?</h2>
+      <p style="color:var(--muted);font-size:0.88rem;margin-bottom:4px">
+        Choose your account type. You can switch at any time from the navigation bar.
+      </p>
       <div class="role-pick">
         <button type="button" class="role-opt selected" id="roleCustomer">
           <div class="icon">🙋</div>
@@ -52,6 +57,7 @@
       </div>
       <button class="btn" id="roleConfirm" style="width:100%">Continue</button>
     </div>
+
   </main>
 
   <script>
@@ -63,7 +69,7 @@
     const roleCard    = document.getElementById('roleCard');
     const statusMsg   = document.getElementById('statusMsg');
 
-    let _accessToken = null;
+    let _accessToken  = null;
     let _selectedRole = 'customer';
 
     function fail(msg) {
@@ -72,7 +78,6 @@
       setTimeout(() => { window.location.href = '/'; }, 2500);
     }
 
-    // Role picker buttons.
     document.getElementById('roleCustomer').addEventListener('click', () => selectRole('customer'));
     document.getElementById('roleStaff').addEventListener('click',    () => selectRole('staff'));
 
@@ -86,18 +91,14 @@
 
     async function handleCallback() {
       if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return fail('Supabase is not configured.');
-
       const { createClient } = window.supabase;
       const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
         auth: { persistSession: false, autoRefreshToken: false },
       });
-
       const { data: { session }, error: sessErr } = await sb.auth.getSession();
       if (sessErr || !session?.access_token) return fail('Could not read Google session.');
-
       _accessToken = session.access_token;
 
-      // Call backend with no role yet — backend returns is_new flag.
       try {
         const resp = await fetch(`${API_BASE}/api/auth/google`, {
           method: 'POST',
@@ -108,11 +109,9 @@
         if (!resp.ok) return fail(data.error || 'Sign-in failed.');
 
         if (data.is_new) {
-          // Brand-new user — show role picker.
           loadingCard.classList.add('hidden');
           roleCard.classList.remove('hidden');
         } else {
-          // Returning user — go straight to dashboard.
           saveAndRedirect(data);
         }
       } catch (e) {
@@ -145,8 +144,7 @@
     function saveAndRedirect(data) {
       localStorage.setItem('abs_token',   data.access_token);
       localStorage.setItem('abs_profile', JSON.stringify(data.profile));
-      const role = data.profile?.role;
-      window.location.href = role === 'staff'
+      window.location.href = data.profile?.role === 'staff'
         ? '/staff/dashboard.html'
         : '/customer/dashboard.html';
     }

@@ -11,22 +11,31 @@
   <div id="topbar"></div>
 
   <main class="container">
-    <div class="between">
-      <h1 class="section-title mt-0">My appointments</h1>
-      <a class="btn" href="/customer/book.html">Book new</a>
+    <div class="between" style="margin-top:32px;margin-bottom:20px">
+      <div>
+        <span class="gold-rule"></span>
+        <h1 class="section-title mt-0">My Appointments</h1>
+      </div>
+      <a class="btn" href="/customer/book.html">+ Book new</a>
     </div>
 
     <div id="alert"></div>
-
     <div id="rescheduleNotices"></div>
 
     <div class="card">
       <h2>Upcoming</h2>
-      <p class="sub">Your pending, confirmed and completed bookings.</p>
+      <p class="sub">Your pending, confirmed and active bookings.</p>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Reference</th><th>Service</th><th>Provider</th><th>Date &amp; time</th><th>Status</th><th></th></tr>
+            <tr>
+              <th>Reference</th>
+              <th>Service</th>
+              <th>Provider</th>
+              <th>Date &amp; Time</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
           </thead>
           <tbody id="upcomingBody"></tbody>
         </table>
@@ -39,7 +48,14 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Reference</th><th>Service</th><th>Provider</th><th>Date &amp; time</th><th>Status</th><th></th></tr>
+            <tr>
+              <th>Reference</th>
+              <th>Service</th>
+              <th>Provider</th>
+              <th>Date &amp; Time</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
           </thead>
           <tbody id="pastBody"></tbody>
         </table>
