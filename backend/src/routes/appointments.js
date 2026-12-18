@@ -44,10 +44,13 @@ router.get('/', requireAuth, asyncHandler(async (req, res) => {
   let query = supabaseAdmin.from('appointments').select(APPT_COLUMNS);
 
   if (!isStaff) {
-    // Enforce "customers can access only their own appointment records".
+    // Customers see only their own appointments.
     query = query.eq('customer_id', req.user.id);
-  } else if (provider_id) {
-    query = query.eq('provider_id', provider_id);
+  } else {
+    // Staff always see only appointments where they are the provider.
+    // An explicit provider_id filter is ignored — staff cannot view
+    // other providers' appointments by passing a different ID.
+    query = query.eq('provider_id', req.user.id);
   }
 
   if (status) {
@@ -77,8 +80,12 @@ router.get('/:id', requireAuth, asyncHandler(async (req, res) => {
     .maybeSingle();
   if (error) throw httpError(500, 'Failed to load appointment.', error.message);
   if (!data) throw httpError(404, 'Appointment not found.');
+  // Customers can only view their own; staff can only view appointments where they are the provider.
   if (req.profile.role !== 'staff' && data.customer_id !== req.user.id) {
     throw httpError(403, 'You can only view your own appointments.');
+  }
+  if (req.profile.role === 'staff' && data.provider_id !== req.user.id) {
+    throw httpError(403, 'You can only view appointments assigned to you.');
   }
   ok(res, { appointment: data });
 }));

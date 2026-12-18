@@ -25,15 +25,21 @@ function cleanService(body) {
 }
 
 // GET /api/services — active services for customers. Staff may pass ?all=true
-// to include inactive ones.
+// to include inactive ones. Staff always see only their own services.
 router.get('/', requireAuth, asyncHandler(async (req, res) => {
   const staff = req.profile.role === 'staff';
   const showAll = staff && req.query.all === 'true';
   let query = supabaseAdmin
     .from('services')
-    .select('id, name, description, duration_minutes, active, created_at')
+    .select('id, name, description, duration_minutes, active, provider_id, created_at')
     .order('name', { ascending: true });
-  if (!showAll) query = query.eq('active', true);
+  if (staff) {
+    // Staff only see their own services.
+    query = query.eq('provider_id', req.user.id);
+  } else {
+    // Customers see all active services from all providers.
+    if (!showAll) query = query.eq('active', true);
+  }
   const { data, error } = await query;
   if (error) throw httpError(500, 'Failed to load services.', error.message);
   ok(res, { services: data || [] });
@@ -55,54 +61,55 @@ router.get('/:id', requireAuth, asyncHandler(async (req, res) => {
   ok(res, { service: data });
 }));
 
-// POST /api/services — staff only
+// POST /api/services — staff only, scoped to the requesting staff member.
 router.post('/', requireAuth, requireStaff, asyncHandler(async (req, res) => {
   const payload = cleanService(req.body);
   const { data, error } = await supabaseAdmin
     .from('services')
-    .insert(payload)
-    .select('id, name, description, duration_minutes, active, created_at')
+    .insert({ ...payload, provider_id: req.user.id })
+    .select('id, name, description, duration_minutes, active, provider_id, created_at')
     .single();
   if (error) throw httpError(500, 'Failed to create service.', error.message);
   ok(res, { service: data }, 201);
 }));
 
-// PUT /api/services/:id — staff only (full update)
+// PUT /api/services/:id — staff only, own services only.
 router.put('/:id', requireAuth, requireStaff, asyncHandler(async (req, res) => {
   const payload = cleanService(req.body);
   const { data, error } = await supabaseAdmin
     .from('services')
     .update(payload)
     .eq('id', req.params.id)
-    .select('id, name, description, duration_minutes, active, created_at')
+    .eq('provider_id', req.user.id)
+    .select('id, name, description, duration_minutes, active, provider_id, created_at')
     .maybeSingle();
   if (error) throw httpError(500, 'Failed to update service.', error.message);
-  if (!data) throw httpError(404, 'Service not found.');
+  if (!data) throw httpError(404, 'Service not found or you do not own it.');
   ok(res, { service: data });
 }));
 
-// PATCH /api/services/:id/active — staff toggle active flag
+// PATCH /api/services/:id/active — staff toggle, own services only.
 router.patch('/:id/active', requireAuth, requireStaff, asyncHandler(async (req, res) => {
   const active = Boolean(req.body?.active);
   const { data, error } = await supabaseAdmin
     .from('services')
     .update({ active })
     .eq('id', req.params.id)
+    .eq('provider_id', req.user.id)
     .select('id, name, active')
     .maybeSingle();
   if (error) throw httpError(500, 'Failed to update service.', error.message);
-  if (!data) throw httpError(404, 'Service not found.');
+  if (!data) throw httpError(404, 'Service not found or you do not own it.');
   ok(res, { service: data });
 }));
 
-// DELETE /api/services/:id — staff only. Soft delete (deactivate) so existing
-// appointments keep a valid service reference. Hard delete is avoided to
-// protect booking history (proposal: maintain a clear schedule history).
+// DELETE /api/services/:id — staff only, own services only.
 router.delete('/:id', requireAuth, requireStaff, asyncHandler(async (req, res) => {
   const { error } = await supabaseAdmin
     .from('services')
     .update({ active: false })
-    .eq('id', req.params.id);
+    .eq('id', req.params.id)
+    .eq('provider_id', req.user.id);
   if (error) throw httpError(500, 'Failed to deactivate service.', error.message);
   ok(res, { deactivated: true });
 }));
